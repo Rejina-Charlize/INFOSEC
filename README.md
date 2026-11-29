@@ -30,10 +30,13 @@ Use these steps when connecting to the team’s shared Atlas database. Ask the p
 4. Open a terminal at the repository root and start the API:
 
    ```powershell
-   npm run dev:api
+   $env:SPRING_PROFILES_ACTIVE = "local"
+   # Optional: use another MongoDB URI:
+   # $env:MONGODB_URI = "mongodb://localhost:27017/medstock"
+   mvn -f backend/pom.xml spring-boot:run
    ```
 
-   Leave this terminal running. On successful startup it prints `MedStock API listening on port 8080`. It initializes the default categories and provisions configured staff accounts. Existing staff accounts are not overwritten on later starts. Set both pharmacist variables to provision a pharmacist account.
+   The local profile provisions `admin@gmail.com` / `admin@123` and the `worker` / `worker-password` pharmacist demo account. It also adds four categories and five sample medicines with batches and stock movements. Demo data is inserted only when its SKU is missing and persists in MongoDB across restarts. These credentials and records are for local testing only; replace them before using a shared or production database.
 
 5. Open a second terminal at the repository root and start the frontend:
 
@@ -41,29 +44,11 @@ Use these steps when connecting to the team’s shared Atlas database. Ask the p
    npm run dev:web
    ```
 
-   Open the Vite URL (normally `http://localhost:5173`) and sign in with the app admin credentials from `backend\.env`. Vite proxies `/api` requests to the API at port 8080, so keep both terminal processes running.
+   Open the Vite URL (normally `http://localhost:5173`). Vite proxies `/api` requests to Spring Boot at port 8080.
 
-6. To verify the API, open `http://localhost:8080/api/health`; it should return `{"status":"ok"}`. In MongoDB Compass, connect to the same Atlas cluster to view the `medstock` database. MongoDB creates it when the API initializes categories; medicine records appear after they are added through the app.
+## Staff accounts
 
-### Troubleshooting Atlas connections
-
-- **`querySrv ECONNREFUSED`**: The Node process cannot resolve Atlas’s SRV DNS record. Check internet/VPN/network restrictions and retry on another network. If the network does not support SRV lookups, use the standard (non-SRV) connection string provided by Atlas, if available, and put that complete URI in `MONGODB_URI`.
-- **Authentication failed**: Check that the URI uses the Atlas database user (not the Atlas website login), that its password is correct and URL-encoded, and that the user has database access.
-- **IP not allowed**: Add the current public IP to Atlas Network Access. If the network changes, the IP may need updating.
-- **Frontend reports it cannot connect to MedStock / `ECONNREFUSED` on port 8080**: Start or restart `npm run dev:api` and leave that terminal running while using the frontend.
-- Never share or commit `backend\.env`. If credentials are exposed, rotate the database-user password and staff password.
-
-## Run with local MongoDB (optional)
-
-If you prefer a local database, start Docker Desktop and run this from the repository root:
-
-```powershell
-docker compose up -d mongodb
-```
-
-The sample `MONGODB_URI` in `backend\.env.example` matches the local Compose defaults. Those defaults are for local development only. MongoDB data is stored in the `medstock-mongodb-data` Docker volume. Configure strong credentials before using any shared or deployed environment.
-
-Then follow steps 1 and 3–6 above, using the local URI from `backend\.env.example` instead of an Atlas URI.
+Sign in as an administrator and choose **Manage staff** in the sidebar to create pharmacist accounts for workers. Passwords are stored as BCrypt hashes. Only administrators can create staff accounts.
 
 ## API
 
