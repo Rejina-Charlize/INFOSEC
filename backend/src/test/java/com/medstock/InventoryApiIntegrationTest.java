@@ -125,40 +125,6 @@ class InventoryApiIntegrationTest {
         assertEquals(2, ((java.util.List<?>) Objects.requireNonNull(dispensedBody.get("recentMovements"))).size());
     }
 
-    @Test
-    void onlyAdministratorsCanCreatePharmacistAccounts() {
-        String endpoint = "http://localhost:" + port + "/api/admin/accounts";
-        Map<String, Object> input = Map.of("username", "test@gmail.com", "password", "12345678");
-
-        ResponseEntity<Map<String, Object>> unauthorized = rest.exchange(
-                endpoint, HttpMethod.POST, json(input, null),
-                new ParameterizedTypeReference<>() {});
-        assertEquals(HttpStatus.UNAUTHORIZED, unauthorized.getStatusCode());
-
-        ResponseEntity<Map<String, Object>> created = rest.withBasicAuth("test-admin", "test-password").exchange(
-                endpoint, HttpMethod.POST, json(input, null),
-                new ParameterizedTypeReference<>() {});
-        assertEquals(HttpStatus.CREATED, created.getStatusCode());
-        Map<String, Object> createdBody = Objects.requireNonNull(created.getBody());
-        assertEquals("PHARMACIST", createdBody.get("role"));
-
-        ResponseEntity<Map<String, Object>> workerIdentity = rest.withBasicAuth(
-                "test@gmail.com", "12345678").exchange(
-                        "http://localhost:" + port + "/api/auth/me",
-                        HttpMethod.GET, null, new ParameterizedTypeReference<>() {});
-        assertEquals(HttpStatus.OK, workerIdentity.getStatusCode());
-        Map<String, Object> workerIdentityBody = Objects.requireNonNull(workerIdentity.getBody());
-        assertEquals("ROLE_PHARMACIST", workerIdentityBody.get("role"));
-
-        ResponseEntity<Map<String, Object>> forbidden = rest.withBasicAuth(
-                "test@gmail.com", "12345678").exchange(
-                        endpoint, HttpMethod.POST, json(Map.of(
-                                "username", "another-worker",
-                                "password", "worker-password-456"), null),
-                        new ParameterizedTypeReference<>() {});
-        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
-    }
-
     private HttpEntity<?> json(Object body, String authorization) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

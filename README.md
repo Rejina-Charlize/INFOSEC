@@ -25,12 +25,14 @@ See [database/ERD.md](database/ERD.md) for the MongoDB data model.
 
    ```powershell
    $env:SPRING_PROFILES_ACTIVE = "local"
+   $env:MEDSTOCK_ADMIN_USERNAME = "staff01@gmail.com"
+   # Set MEDSTOCK_ADMIN_PASSWORD in your local environment before starting the API.
    # Optional: use another MongoDB URI:
    # $env:MONGODB_URI = "mongodb://localhost:27017/medstock"
    mvn -f backend/pom.xml spring-boot:run
    ```
 
-   The local profile provisions `admin@gmail.com` / `admin@123` and the `worker` / `worker-password` pharmacist demo account. It also adds four categories and five sample medicines with batches and stock movements. Demo data is inserted only when its SKU is missing and persists in MongoDB across restarts. These credentials and records are for local testing only; replace them before using a shared or production database.
+   The local profile provisions the configured administrator account and adds four categories plus five sample medicines with batches and stock movements. Demo data is inserted only when its SKU is missing and persists in MongoDB across restarts. The local profile resets the configured administrator credentials on startup; use a local database only.
 
    For a non-local environment, set `MONGODB_URI`, `MEDSTOCK_ADMIN_USERNAME`, and `MEDSTOCK_ADMIN_PASSWORD`. Demo inventory is disabled by default; set `MEDSTOCK_DEMO_DATA=true` only when sample inventory is wanted.
 
@@ -42,10 +44,6 @@ See [database/ERD.md](database/ERD.md) for the MongoDB data model.
    ```
 
    Open the Vite URL (normally `http://localhost:5173`). Vite proxies `/api` requests to Spring Boot at port 8080.
-
-## Staff accounts
-
-Sign in as an administrator and choose **Manage staff** in the sidebar to create pharmacist accounts for workers. Passwords are stored as BCrypt hashes. Only administrators can create staff accounts.
 
 ## API
 

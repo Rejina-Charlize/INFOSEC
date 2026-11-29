@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import {
   ArrowDownToLine, ArrowUpRight, Boxes, Building2, CalendarDays, Check,
-  ClipboardList, Download, FileText, Mail, Package, Pencil, Plus, Search,
+  ClipboardList, Download, Mail, Package, Pencil, Plus, Search,
   ShoppingCart, Stethoscope, Truck, X,
 } from "lucide-react";
 import { adjustStock } from "./services/api.js";
@@ -46,7 +46,7 @@ function saveRecords(key, records) {
   return true;
 }
 
-export default function ModulePages({ section, medicines, summary, onInventoryChanged, showToast, onNavigate }) {
+export default function ModulePages({ section, medicines, summary, isAdministrator, onInventoryChanged, showToast, onNavigate }) {
   const [suppliers, setSuppliers] = useState(() => storedState("medstock-demo-suppliers", initialSuppliers));
   const [orders, setOrders] = useState(() => storedState("medstock-demo-orders", initialOrders));
   const [sales, setSales] = useState(() => storedState("medstock-demo-sales", initialSales));
@@ -81,9 +81,7 @@ export default function ModulePages({ section, medicines, summary, onInventoryCh
         <div><h1>{pageInfo.title}</h1><p>{pageInfo.subtitle}</p></div>
         <span className="module-heading-icon">{pageInfo.icon}</span>
       </div>
-      <div className="demo-notice"><FileText size={14} /><span><strong>Interface preview:</strong> supplier and purchase-order records are saved in this browser only. The sample sales and report trends are illustrative; dispensing deductions update MongoDB inventory.</span></div>
-
-      {section === "suppliers" && <SuppliersPage
+      {section === "suppliers" && isAdministrator && <SuppliersPage
         suppliers={suppliers}
         onAdd={() => setSupplierModal({})}
         onEdit={(supplier) => setSupplierModal(supplier)}
@@ -94,7 +92,7 @@ export default function ModulePages({ section, medicines, summary, onInventoryCh
       {section === "orders" && <OrdersPage orders={orders} suppliers={suppliers} onCreate={() => setOrderModal(true)}
         onStatus={(order, status) => updateOrders(orders.map((item) => item.id === order.id ? { ...item, status } : item))} />}
       {section === "sales" && <SalesPage sales={sales} medicines={medicines} onRecord={() => setDispenseModal(true)} />}
-      {section === "reports" && <ReportsPage medicines={medicines} summary={summary} />}
+      {section === "reports" && <ReportsPage medicines={medicines} summary={summary} isAdministrator={isAdministrator} />}
 
       {supplierModal && <SupplierForm supplier={supplierModal} onClose={() => setSupplierModal(null)} onSave={(record) => {
         const exists = suppliers.some((supplier) => supplier.id === record.id);
@@ -204,7 +202,7 @@ function SalesPage({ sales, medicines, onRecord }) {
   </>;
 }
 
-function ReportsPage({ medicines, summary }) {
+function ReportsPage({ medicines, summary, isAdministrator }) {
   const categoryData = useMemo(() => {
     const grouped = medicines.reduce((result, medicine) => {
       const name = medicine.category || "Uncategorized";
@@ -216,20 +214,19 @@ function ReportsPage({ medicines, summary }) {
   const reportRows = medicines.map((medicine) => [
     medicine.name, medicine.sku, medicine.category, medicine.availableStock,
     medicine.reorderThreshold, medicine.nextExpiryDate, medicine.expiryStatus,
-    Number(medicine.inventoryValue || 0).toFixed(2),
+    ...(isAdministrator ? [Number(medicine.inventoryValue || 0).toFixed(2)] : []),
   ]);
   return <>
-    <div className="report-source-note"><Check size={14} /><span><strong>Inventory indicators are live.</strong> Stock, reorder alerts, categories, and inventory value come from MongoDB. Sales trend is example data.</span></div>
     <div className="module-stats">
       <MetricCard title="Active medicines" value={summary?.totalMedicines ?? medicines.length} caption="In the current inventory page" icon={<Boxes size={16} />} />
       <MetricCard title="Low stock items" value={summary?.lowStockCount ?? "—"} caption="At or below reorder threshold" icon={<Package size={16} />} />
       <MetricCard title="Expiring soon" value={summary?.expiringSoonCount ?? "—"} caption="Within the next 30 days" icon={<CalendarDays size={16} />} />
-      <MetricCard title="Inventory value" value={formatCurrency(summary?.inventoryValue)} caption="Based on available quantity" icon={<ArrowDownToLine size={16} />} />
+      {isAdministrator && <MetricCard title="Inventory value" value={formatCurrency(summary?.inventoryValue)} caption="Based on available quantity" icon={<ArrowDownToLine size={16} />} />}
     </div>
     <div className="reports-grid">
       <Suspense fallback={<div className="chart-loading">Loading report charts…</div>}><ReportCharts categoryData={categoryData} /></Suspense>
     </div>
-    <section className="module-card report-table-card"><div className="module-card-heading"><div><h2>Inventory valuation &amp; expiry</h2><p>Download a CSV snapshot of the loaded inventory records.</p></div><button className="button button-outline" onClick={() => downloadCsv("medstock-inventory-report.csv", ["Medicine", "SKU", "Category", "Available units", "Reorder threshold", "Next expiry", "Expiry status", "Inventory value"], reportRows)}><Download size={12} />Export report</button></div><div className="module-table-wrap"><table className="module-table"><thead><tr><th>Medicine</th><th>Category</th><th>Available</th><th>Reorder at</th><th>Next expiry</th><th>Status</th><th>Inventory value</th></tr></thead><tbody>{medicines.map((medicine) => <tr key={medicine.id}><td><strong>{medicine.name}</strong><small>{medicine.sku}</small></td><td>{medicine.category}</td><td>{medicine.availableStock}</td><td>{medicine.reorderThreshold}</td><td>{formatDate(medicine.nextExpiryDate)}</td><td><StatusPill value={medicine.expiryStatus === "ok" ? "Healthy" : medicine.expiryStatus} /></td><td>{formatCurrency(medicine.inventoryValue)}</td></tr>)}</tbody></table>{!medicines.length && <EmptyState title="No inventory records" text="Inventory data will appear here when available." />}</div></section>
+    <section className="module-card report-table-card"><div className="module-card-heading"><div><h2>{isAdministrator ? "Inventory valuation & expiry" : "Inventory expiry"}</h2><p>Download a CSV snapshot of the loaded inventory records.</p></div><button className="button button-outline" onClick={() => downloadCsv("medstock-inventory-report.csv", isAdministrator ? ["Medicine", "SKU", "Category", "Available units", "Reorder threshold", "Next expiry", "Expiry status", "Inventory value"] : ["Medicine", "SKU", "Category", "Available units", "Reorder threshold", "Next expiry", "Expiry status"], reportRows)}><Download size={12} />Export report</button></div><div className="module-table-wrap"><table className="module-table"><thead><tr><th>Medicine</th><th>Category</th><th>Available</th><th>Reorder at</th><th>Next expiry</th><th>Status</th>{isAdministrator && <th>Inventory value</th>}</tr></thead><tbody>{medicines.map((medicine) => <tr key={medicine.id}><td><strong>{medicine.name}</strong><small>{medicine.sku}</small></td><td>{medicine.category}</td><td>{medicine.availableStock}</td><td>{medicine.reorderThreshold}</td><td>{formatDate(medicine.nextExpiryDate)}</td><td><StatusPill value={medicine.expiryStatus === "ok" ? "Healthy" : medicine.expiryStatus} /></td>{isAdministrator && <td>{formatCurrency(medicine.inventoryValue)}</td>}</tr>)}</tbody></table>{!medicines.length && <EmptyState title="No inventory records" text="Inventory data will appear here when available." />}</div></section>
   </>;
 }
 

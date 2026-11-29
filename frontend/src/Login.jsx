@@ -5,7 +5,10 @@ import { signIn, signOut } from "./services/api.js";
 
 export default function Login() {
   const navigate = useNavigate();
-  const [username, setUsername] = useState(() => localStorage.getItem("medstock-remembered-user") || "");
+  const [username, setUsername] = useState(() => {
+    const remembered = localStorage.getItem("medstock-remembered-user");
+    return remembered === "admin@gmail.com" ? "staff01@gmail.com" : remembered || "staff01@gmail.com";
+  });
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);

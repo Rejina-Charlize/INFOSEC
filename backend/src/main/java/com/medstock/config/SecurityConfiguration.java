@@ -122,6 +122,10 @@ public class SecurityConfiguration {
                 System.err.println("No administrator account was provisioned. Set MEDSTOCK_ADMIN_USERNAME and MEDSTOCK_ADMIN_PASSWORD.");
             } else {
                 String normalizedAdmin = normalize(adminUsername);
+                if (localAdminReset && !accounts.existsByNormalizedUsername(normalizedAdmin)) {
+                    accounts.findByNormalizedUsername(normalize("admin@gmail.com"))
+                            .ifPresent(accounts::delete);
+                }
                 Account admin = accounts.findByNormalizedUsername(normalizedAdmin)
                         .orElseGet(() -> new Account(adminUsername, encoder.encode(adminPassword), Role.ADMINISTRATOR));
                 if (localAdminReset) {

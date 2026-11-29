@@ -39,13 +39,16 @@ public class InventoryService {
     private final MedicineBatchRepository batches;
     private final StockMovementRepository movements;
     private final CategoryRepository categories;
+    private final SequenceService sequences;
 
     public InventoryService(MedicineRepository medicines, MedicineBatchRepository batches,
-                            StockMovementRepository movements, CategoryRepository categories) {
+                            StockMovementRepository movements, CategoryRepository categories,
+                            SequenceService sequences) {
         this.medicines = medicines;
         this.batches = batches;
         this.movements = movements;
         this.categories = categories;
+        this.sequences = sequences;
     }
 
     public Page<MedicineResponse> list(int page, int size, String search, String category,
@@ -99,12 +102,13 @@ public class InventoryService {
     }
 
     public MedicineResponse create(MedicineRequest request) {
-        if (medicines.existsByNormalizedSku(normalize(request.sku()))) {
+        String sku = request.sku().trim();
+        if (medicines.existsByNormalizedSku(normalize(sku))) {
             throw new IllegalArgumentException("A medicine with this SKU already exists.");
         }
         Category category = findCategory(request.category());
         Medicine medicine = new Medicine(request.name().trim(), clean(request.genericName()), clean(request.brandName()),
-                request.sku().trim(), clean(request.dosageStrength()), clean(request.description()),
+                sku, clean(request.dosageStrength()), clean(request.description()),
                 request.unitPrice(), request.costPrice(), request.prescriptionRequired(),
                 clean(request.storageRequirements()), request.reorderThreshold(), category);
         return toResponse(medicines.save(medicine), List.of(), List.of());
@@ -112,13 +116,13 @@ public class InventoryService {
 
     public MedicineResponse update(UUID id, MedicineRequest request) {
         Medicine medicine = findActive(id);
-        String normalizedSku = normalize(request.sku());
-        if (!medicine.getNormalizedSku().equals(normalizedSku)
-                && medicines.existsByNormalizedSkuAndIdNot(normalizedSku, id)) {
+        String sku = request.sku().trim();
+        if (!medicine.getNormalizedSku().equals(normalize(sku))
+                && medicines.existsByNormalizedSkuAndIdNot(normalize(sku), id)) {
             throw new IllegalArgumentException("A medicine with this SKU already exists.");
         }
         medicine.update(request.name().trim(), clean(request.genericName()), clean(request.brandName()),
-                request.sku().trim(), clean(request.dosageStrength()), clean(request.description()),
+                sku, clean(request.dosageStrength()), clean(request.description()),
                 request.unitPrice(), request.costPrice(), request.prescriptionRequired(),
                 clean(request.storageRequirements()), request.reorderThreshold(), findCategory(request.category()));
         Medicine saved = medicines.save(medicine);
@@ -138,7 +142,10 @@ public class InventoryService {
             if (!request.expirationDate().isAfter(LocalDate.now())) {
                 throw new IllegalArgumentException("Received batches must have a future expiration date.");
             }
-            String batchNumber = request.batchNumber().trim();
+            String batchNumber = clean(request.batchNumber());
+            if (batchNumber == null) {
+                batchNumber = generateBatchNumber(id);
+            }
             if (batches.existsByMedicineIdAndBatchNumber(id, batchNumber)) {
                 throw new IllegalArgumentException("A batch with this number already exists for the medicine.");
             }
@@ -228,6 +235,27 @@ public class InventoryService {
                 stock, medicine.getUnitPrice().multiply(BigDecimal.valueOf(stock)),
                 next == null ? null : next.getExpirationDate(), expiryStatus,
                 next == null ? null : next.getBatchNumber(), null, null, batchResponses, movementResponses);
+    }
+
+    private String generateSku(String name, String genericName) {
+        String source = name != null && !name.isBlank() ? name : genericName;
+        String letters = source == null ? "" : source.replaceAll("[^A-Za-z]", "").toUpperCase(Locale.ROOT);
+        String code = letters.isEmpty() ? "MED" : letters.substring(0, Math.min(4, letters.length()));
+        return code + "-" + String.format("%03d", sequences.next("medicineSku"));
+    }
+
+    private String generateBatchNumber(UUID medicineId) {
+        int max = 0;
+        for (MedicineBatch batch : batches.findAllByMedicineIdOrderByExpirationDateAsc(medicineId)) {
+            String number = batch.getBatchNumber();
+            if (number == null) continue;
+            java.util.regex.Matcher matcher =
+                    java.util.regex.Pattern.compile("B(\\d+)$").matcher(number.trim());
+            if (matcher.find()) {
+                max = Math.max(max, Integer.parseInt(matcher.group(1)));
+            }
+        }
+        return String.format("B%02d", max + 1);
     }
 
     private Medicine findActive(UUID id) {
